@@ -1,0 +1,49 @@
+<p align="right">
+  <strong>English</strong> | <a href="README.zh-CN.md">中文文档</a>
+</p>
+
+# SKERNEL Parts
+
+Prebuilt parts of PHP for [SKERNEL](https://github.com/super-kernel-tools/skernel), the command-line project tool of [SuperKernel](https://github.com/super-kernel). SKERNEL builds, runs, and packages a project with a static PHP of its own. When it builds that PHP on a machine, it keeps the objects of the build as parts: PHP's core, each extension, and the libraries that they use. A later PHP whose extensions are all among them is linked from those parts with [Zig](https://ziglang.org) in seconds instead of being built. This repository publishes such parts for every extension it offers, so that a PHP with any combination of them can be linked without a build on the machine.
+
+You do not use this repository directly: it is made for SKERNEL.
+
+> [!NOTE]
+> No SKERNEL release reads this repository yet. From `1.0.0-rc.16` SKERNEL keeps the parts of the builds on a machine and links from them.
+
+## What is published
+
+Each release, named `php-<version>-<recipe>`, holds the parts of one PHP version for one recipe. The recipe is a hash of what SKERNEL builds PHP with: the format of the parts, the static-php-cli and Zig releases, the build options, and the patches that SKERNEL applies to PHP's sources. SKERNEL computes it, so parts built with another recipe are never mixed with its own. For each platform a release holds:
+
+| Asset | Content |
+| --- | --- |
+| `<platform>.json` | The index of the parts: the extensions and their versions, what each part needs, the flags of each link, and the archive of each group with its SHA-256 digest and the digests of the files that it holds. |
+| `<platform>-core-<digest>.tar.gz` | PHP's core, which every link needs. |
+| `<platform>-ext-<extension>-<digest>.tar.gz` | The objects of one extension. |
+| `<platform>-lib-<library>-<digest>.tar.gz` | One library that an extension or the core links. |
+| `<platform>-stubs-<digest>.tar.gz` | On macOS, text stubs of the system's libraries, so that a link needs neither Xcode nor its command line tools. |
+| `<platform>-license-<digest>.tar.gz` | The licenses of PHP, the extensions, and the libraries. |
+
+`<digest>` is the start of a digest of the files that an archive holds, so a link downloads only the groups that it needs, and an archive keeps its name for as long as its files stay the same.
+
+Parts are published for `linux-x86_64`, `linux-aarch64`, `macos-aarch64`, and `macos-x86_64`, the last for Intel Macs as long as GitHub provides Intel macOS runners, for the latest release of the PHP branch that a new SuperKernel project requires. They cover these extensions, at the versions that SKERNEL selects for a SuperKernel project:
+
+`bcmath`, `bz2`, `calendar`, `ctype`, `curl`, `dba`, `dom`, `exif`, `fileinfo`, `filter`, `ftp`, `gd`, `gettext`, `gmp`, `iconv`, `intl`, `ldap`, `libxml`, `mbstring`, `mysqli`, `mysqlnd`, `odbc`, `opcache`, `openssl`, `pcntl`, `pdo`, `pdo_mysql`, `pdo_odbc`, `pdo_pgsql`, `pdo_sqlite`, `pgsql`, `phar`, `posix`, `readline`, `redis`, `session`, `shmop`, `simplexml`, `soap`, `sockets`, `sodium`, `sqlite3`, `swoole`, `sysvmsg`, `sysvsem`, `sysvshm`, `tidy`, `tokenizer`, `xml`, `xmlreader`, `xmlwriter`, `xsl`, `zip`, and `zlib`.
+
+`gd` has JPEG, WebP, and FreeType, and `mbstring` its regex functions. `gmp` is left out on Intel Macs, where Zig cannot link it, and so are `pdo_dblib`, `pdo_firebird`, `enchant`, `ffi`, and `snmp` everywhere. SKERNEL builds the PHP of a project that needs one of them on the machine.
+
+## How the parts are built
+
+The `Publish` workflow checks every hour whether a SKERNEL, PHP, or PECL release changed what SKERNEL would build, and then runs the latest SKERNEL release on GitHub-hosted runners of each platform; it also runs when a change to the workflow or its scripts reaches `main`, and on demand. On each platform it creates a project with `skernel new`, requires every offered extension and `super-kernel/redis`, which brings SuperKernel's version ranges of `swoole` and `redis`, and lets SKERNEL build that project's PHP in an empty SKERNEL home, as it would on your machine. SKERNEL builds it with its pinned releases of static-php-cli and, on Linux, Zig, and keeps the parts.
+
+Before anything is published, SKERNEL links PHP from these parts, as it would on your machine, and every PHP has to run: with every extension together, also packaged as an application; with each extension alone, where one real call into it has to succeed; and for the projects that `skernel new` creates, alone and with `super-kernel/redis`, `super-kernel/mysql`, or both, whose tests pass and whose packaged application starts. On macOS, every linked program may name only the system's libraries. A PHP that SKERNEL would build instead of linking fails the run, and a failed platform publishes nothing.
+
+An archive is never replaced or removed. A platform's index is replaced only by the index of a newer set of the same recipe, such as one with a newer `swoole`, and only once every archive that it names is published; the archives of the previous index stay.
+
+## Digests
+
+The index records the SHA-256 digest of each archive and of each file in it. The digests guard against a damaged or incomplete download. They are published in the same releases as the archives, so the trust in the parts rests on this repository and its workflow.
+
+## License
+
+The scripts and the workflows of this repository are released under the [MIT License](LICENSE). The parts are builds of PHP, its extensions, and the libraries they link, each under its own license, which the license archive of each platform holds.

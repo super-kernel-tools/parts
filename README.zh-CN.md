@@ -1,0 +1,49 @@
+<p align="right">
+  <a href="README.md">English</a> | <strong>中文文档</strong>
+</p>
+
+# SKERNEL 零件
+
+为 [SKERNEL](https://github.com/super-kernel-tools/skernel) 预构建的 PHP 零件。SKERNEL 是 [SuperKernel](https://github.com/super-kernel) 的命令行项目工具，它用自己的静态 PHP 来构建、运行和打包项目。在一台机器上构建这个 PHP 时，SKERNEL 会把这次构建的目标文件保留为零件：PHP 核心、每个扩展以及它们用到的库。之后某个 PHP 的扩展如果都在其中，就用 [Zig](https://ziglang.org) 在几秒内从这些零件链接出来，而不必再构建。本仓库为它提供的每个扩展发布这样的零件，使任意组合这些扩展的 PHP 都能直接链接，不必在机器上构建。
+
+你不需要直接使用本仓库：它是给 SKERNEL 用的。
+
+> [!NOTE]
+> 目前还没有哪个 SKERNEL 版本读取本仓库。从 `1.0.0-rc.16` 起，SKERNEL 会保留在本机构建时的零件，并从中链接。
+
+## 发布的内容
+
+每个发布名为 `php-<version>-<recipe>`，存放一个 PHP 版本在一种配方下的零件。配方是 SKERNEL 构建 PHP 所用条件的哈希：零件的格式、static-php-cli 与 Zig 的版本、构建选项，以及 SKERNEL 给 PHP 源码打的补丁。配方由 SKERNEL 计算，所以用别的配方构建的零件永远不会和它自己的混用。每个平台在一个发布中包含：
+
+| 资产 | 内容 |
+| --- | --- |
+| `<platform>.json` | 零件的索引：扩展及其版本、每个零件需要什么、每次链接的参数，以及每组零件的压缩包，连同压缩包的 SHA-256 摘要和其中每个文件的摘要。 |
+| `<platform>-core-<digest>.tar.gz` | PHP 核心，每次链接都需要它。 |
+| `<platform>-ext-<extension>-<digest>.tar.gz` | 一个扩展的目标文件。 |
+| `<platform>-lib-<library>-<digest>.tar.gz` | 某个扩展或核心链接的一个库。 |
+| `<platform>-stubs-<digest>.tar.gz` | 在 macOS 上，系统库的文本存根，使链接既不需要 Xcode，也不需要它的命令行工具。 |
+| `<platform>-license-<digest>.tar.gz` | PHP、各扩展和各个库的许可证。 |
+
+`<digest>` 是压缩包中文件的摘要的开头部分。因此一次链接只下载它需要的那几组，而只要其中的文件不变，压缩包的名字也不变。
+
+零件发布在 `linux-x86_64`、`linux-aarch64`、`macos-aarch64` 和 `macos-x86_64` 上（最后一个用于 Intel Mac，只要 GitHub 仍提供 Intel macOS Runner），对应新建 SuperKernel 项目所要求的 PHP 分支的最新发布。它们包含下列扩展，版本是 SKERNEL 为 SuperKernel 项目选定的版本：
+
+`bcmath`、`bz2`、`calendar`、`ctype`、`curl`、`dba`、`dom`、`exif`、`fileinfo`、`filter`、`ftp`、`gd`、`gettext`、`gmp`、`iconv`、`intl`、`ldap`、`libxml`、`mbstring`、`mysqli`、`mysqlnd`、`odbc`、`opcache`、`openssl`、`pcntl`、`pdo`、`pdo_mysql`、`pdo_odbc`、`pdo_pgsql`、`pdo_sqlite`、`pgsql`、`phar`、`posix`、`readline`、`redis`、`session`、`shmop`、`simplexml`、`soap`、`sockets`、`sodium`、`sqlite3`、`swoole`、`sysvmsg`、`sysvsem`、`sysvshm`、`tidy`、`tokenizer`、`xml`、`xmlreader`、`xmlwriter`、`xsl`、`zip` 和 `zlib`。
+
+`gd` 带有 JPEG、WebP 和 FreeType，`mbstring` 带有它的正则函数。Intel Mac 上没有 `gmp`，因为 Zig 无法在那里链接它；所有平台上都没有 `pdo_dblib`、`pdo_firebird`、`enchant`、`ffi` 和 `snmp`。需要其中某个扩展的项目，SKERNEL 会在机器上构建它的 PHP。
+
+## 零件如何构建
+
+`Publish` 工作流每小时检查一次 SKERNEL、PHP 或 PECL 是否有新的发布改变了 SKERNEL 要构建的内容，有变化时才在每个平台的 GitHub 托管 Runner 上运行最新发布的 SKERNEL；工作流或其脚本的改动合并到 `main` 时也会运行，还可以手动触发。在每个平台上，它用 `skernel new` 创建一个项目，要求每个提供的扩展以及 `super-kernel/redis`（它带来 SuperKernel 对 `swoole` 和 `redis` 的版本范围），并让 SKERNEL 在一个空的 SKERNEL 主目录中像在你的机器上一样构建这个项目的 PHP。SKERNEL 用它固定版本的 static-php-cli（在 Linux 上还有固定版本的 Zig）构建，并保留零件。
+
+在发布任何东西之前，SKERNEL 会像在你的机器上一样从这些零件链接 PHP，而且每个 PHP 都必须能运行：所有扩展一起链接，并且打包成应用；每个扩展单独链接，并且对它的一次真实调用必须成功；以及 `skernel new` 创建的项目，单独一个，或加上 `super-kernel/redis`、`super-kernel/mysql` 或两者，它们的测试必须通过，打包出的应用必须能启动。在 macOS 上，每个链接出的程序只能引用系统的库。只要 SKERNEL 改为构建而不是链接某个 PHP，这次运行就失败；失败的平台什么都不发布。
+
+压缩包永远不会被替换或删除。一个平台的索引只会被同一配方下更新的一套零件的索引替换，例如带有更新的 `swoole` 的那一套，而且要等它列出的每个压缩包都已发布之后；之前那份索引的压缩包会保留。
+
+## 摘要
+
+索引记录了每个压缩包以及其中每个文件的 SHA-256 摘要。这些摘要用来发现损坏或不完整的下载。它们与压缩包发布在同一个发布中，所以对零件的信任建立在本仓库及其工作流之上。
+
+## 许可证
+
+本仓库的脚本和工作流以 [MIT 许可证](LICENSE)发布。零件是 PHP、它的扩展以及它们所链接的库的构建结果，各自适用其许可证，每个平台的许可证压缩包中收录了这些许可证。
