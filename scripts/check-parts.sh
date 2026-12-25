@@ -12,7 +12,22 @@ platform=$2
 work=$3
 : "${SKERNEL_HOME:?Set SKERNEL_HOME to the directory that holds the parts.}"
 scripts=$(cd "$(dirname "$0")" && pwd)
+
+sets=$(find "$SKERNEL_HOME/parts" -name index.json 2>/dev/null | wc -l | tr -d ' ')
+
+if [ "$sets" != 1 ]; then
+    echo "The home holds $sets sets of parts instead of the one to check." >&2
+    exit 1
+fi
+
 index=$(find "$SKERNEL_HOME/parts" -name index.json)
+
+# The tests of the projects that `skernel new` creates run SKERNEL by its name, as a developer has it on the path, so
+# the SKERNEL under check comes first on the path under that name.
+mkdir -p "$work/bin"
+ln -sf "$(cd "$(dirname "$skernel")" && pwd)/$(basename "$skernel")" "$work/bin/skernel"
+PATH="$work/bin:$PATH"
+export PATH
 
 # Lists the runtimes in the SKERNEL home with the word "linked" or "built" before each.
 runtimes() {
