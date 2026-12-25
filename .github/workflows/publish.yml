@@ -1,0 +1,214 @@
+name: Publish
+
+# Builds a set of parts with the latest SKERNEL release on each platform, checks that SKERNEL links PHP from it, and
+# publishes it. The hourly run builds only when its inputs changed: a SKERNEL, PHP, or PECL release, or this repository.
+# GitHub starts it far less often than hourly, so a change of the process that reaches main also builds and publishes
+# at once. A manual run always builds, and a pull request that changes the process builds, checks, and packs every set
+# without publishing anything.
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/publish.yml
+      - scripts/**
+  pull_request:
+    paths:
+      - .github/workflows/publish.yml
+      - scripts/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  inputs:
+    name: Check the inputs
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # GitHub disables a schedule after 60 days without repository activity, and a release is none. Enabling the
+      # workflow again is the common way to restart that count; whether it does is not documented.
+      - name: Keep the schedule enabled
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        run: gh api --method PUT "repos/$GH_REPO/actions/workflows/publish.yml/enable"
+
+      - name: Compare the inputs with those built last
+        id: compare
+        run: |
+          scripts/list-inputs.sh > inputs.txt
+          cat inputs.txt
+
+          if [ "$GITHUB_EVENT_NAME" = schedule ] \
+            && gh release download inputs --pattern inputs.txt --output built.txt 2>/dev/null \
+            && cmp -s inputs.txt built.txt; then
+            echo "The inputs are those built last."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: inputs
+          path: inputs.txt
+          if-no-files-found: error
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: inputs
+    if: needs.inputs.outputs.changed == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-24.04
+          - platform: linux-aarch64
+            runner: ubuntu-24.04-arm
+          - platform: macos-aarch64
+            runner: macos-15
+          - platform: macos-x86_64
+            runner: macos-15-intel
+    env:
+      # static-php-cli looks up its sources through the GitHub API, whose anonymous limit runners share.
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # This PHP only runs the Composer that creates the projects and the scripts that check and pack; no part is
+      # built with it.
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: phar, zlib
+          tools: composer:v2
+
+      - name: Install the build tools on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y autoconf automake autopoint bison cmake flex gettext libtool re2c
+
+      # Homebrew builds no bottles for Intel Macs any longer, so it compiles there whatever it installs. The step
+      # installs only the tools that the runner lacks, keeping the ones it has instead of compiling newer ones, and
+      # tries again when an installation fails.
+      - name: Install the build tools on macOS
+        if: runner.os == 'macOS'
+        run: |
+          for attempt in 1 2 3; do
+            missing=()
+
+            for formula in autoconf automake bison cmake gettext libtool re2c; do
+              brew list --versions "$formula" > /dev/null 2>&1 || missing+=("$formula")
+            done
+
+            if [ "${#missing[@]}" -eq 0 ] || brew install "${missing[@]}"; then
+              break
+            fi
+
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+
+            sleep 60
+          done
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+
+      # A set is built in an empty home, so that it holds every offered extension and nothing of an earlier run.
+      - name: Place the SKERNEL home
+        run: echo "SKERNEL_HOME=$RUNNER_TEMP/skernel-home" >> "$GITHUB_ENV"
+
+      - name: Download the latest SKERNEL
+        run: |
+          asset="skernel-$PLATFORM"
+          filter=".assets[] | select(.name == \"$asset\") | .digest"
+          digest=$(gh api repos/super-kernel-tools/skernel/releases/latest --jq "$filter")
+          gh release download --repo super-kernel-tools/skernel --pattern "$asset" --dir "$RUNNER_TEMP"
+
+          case "$RUNNER_OS" in
+            macOS) actual=$(shasum -a 256 "$RUNNER_TEMP/$asset" | cut -d ' ' -f 1) ;;
+            *) actual=$(sha256sum "$RUNNER_TEMP/$asset" | cut -d ' ' -f 1) ;;
+          esac
+
+          if [ "sha256:$actual" != "$digest" ]; then
+            echo "::error::$asset does not match the digest of its release."
+            exit 1
+          fi
+
+          chmod +x "$RUNNER_TEMP/$asset"
+          "$RUNNER_TEMP/$asset" --version
+
+      - name: Build the parts
+        run: scripts/build-parts.sh "$RUNNER_TEMP/skernel-$PLATFORM" "$PLATFORM" "$RUNNER_TEMP/work"
+
+      - name: Check that SKERNEL links PHP from them
+        run: scripts/check-parts.sh "$RUNNER_TEMP/skernel-$PLATFORM" "$PLATFORM" "$RUNNER_TEMP/work"
+
+      - name: Pack the parts
+        run: php scripts/pack-parts.php "$(dirname "$(find "$SKERNEL_HOME/parts" -name index.json)")" dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: parts-${{ matrix.platform }}
+          path: dist
+          if-no-files-found: error
+
+  publish:
+    name: Publish the parts
+    needs:
+      - inputs
+      - build
+    # The platforms that built are published even when another one failed.
+    if: ${{ !cancelled() && needs.inputs.outputs.changed == 'true' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: parts-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish what is not published yet
+        run: scripts/publish-parts.sh dist
+
+      - uses: actions/download-artifact@v8
+        if: needs.build.result == 'success'
+        with:
+          name: inputs
+
+      # Only a run in which every platform built records its inputs, so the next hourly run retries a failure.
+      - name: Record the inputs as built
+        if: needs.build.result == 'success'
+        run: |
+          if ! gh release view inputs >/dev/null 2>&1; then
+            gh release create inputs --latest=false --title "Inputs built last" \
+              --notes "The inputs of the last run that built every set of parts. SKERNEL does not read this release."
+          fi
+
+          gh release upload inputs inputs.txt --clobber
