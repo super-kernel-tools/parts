@@ -106,7 +106,10 @@ done
 
 echo "Linked each extension alone."
 
-# The projects that `skernel new` creates, alone and with the packages that add extensions, tested and packaged.
+# The projects that `skernel new` creates, alone and with the packages that add extensions, tested and packaged. Each
+# requires the releases of swoole and redis that the set has, as the set was built with them.
+jq -r '.extensions | "redis \(.redis)", "swoole \(.swoole)"' "$index" >"$work/set-releases.txt"
+
 for packages in '' super-kernel/redis super-kernel/mysql 'super-kernel/redis super-kernel/mysql'; do
     name=app$(printf '%s' "$packages" | sed 's/super-kernel\//-/g; s/ //g')
     cp -R "$work/new" "$work/$name"
@@ -114,6 +117,14 @@ for packages in '' super-kernel/redis super-kernel/mysql 'super-kernel/redis sup
     if [ -n "$packages" ]; then
         # shellcheck disable=SC2086 # Each package is an argument of its own.
         composer require $packages --working-dir="$work/$name" --no-interaction --no-progress --ignore-platform-reqs
+    fi
+
+    releases=$(php "$scripts/pin-pecl-releases.php" "$work/semver/vendor/autoload.php" "$work/set-releases.txt" \
+        "$work/$name")
+
+    if [ -n "$releases" ]; then
+        # shellcheck disable=SC2086 # Each requirement is an argument of its own.
+        composer require $releases --working-dir="$work/$name" --no-interaction --no-progress --ignore-platform-reqs
     fi
 
     printf '{"prebuilt": false, "package": {"output": "%s"}}\n' "$work/$name-binary" >"$work/$name/skernel.json"

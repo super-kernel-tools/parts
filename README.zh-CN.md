@@ -34,7 +34,7 @@
 
 ## 零件如何构建
 
-`Publish` 工作流每小时检查一次 SKERNEL、PHP 或 PECL 是否有新的发布改变了 SKERNEL 要构建的内容，有变化时才在每个平台的 GitHub 托管 Runner 上运行最新发布的 SKERNEL；工作流或其脚本的改动合并到 `main` 时也会运行，还可以手动触发。在每个平台上，它用 `skernel new` 创建一个项目，要求每个提供的扩展以及 `super-kernel/redis`（它带来 SuperKernel 对 `swoole` 和 `redis` 的版本范围），并让 SKERNEL 在一个空的 SKERNEL 主目录中像在你的机器上一样构建这个项目的 PHP。SKERNEL 用它固定版本的 static-php-cli（在 Linux 上还有固定版本的 Zig）构建，并保留零件。
+`Publish` 工作流每小时检查一次 SKERNEL、PHP 或 PECL 是否有新的发布改变了 SKERNEL 要构建的内容，有变化时才在每个平台的 GitHub 托管 Runner 上运行最新发布的 SKERNEL；工作流或其脚本的改动合并到 `main` 时也会运行，还可以手动触发。在每个平台上，它用 `skernel new` 创建一个项目，要求每个提供的扩展以及 `super-kernel/redis`（它带来 SuperKernel 对 `swoole` 和 `redis` 的版本范围），把项目固定为检查时在 PECL 上看到的这两个扩展的版本，这样某个 Runner 看到的 PECL 列表较旧时，运行会失败，而不是构建出较旧的版本；然后让 SKERNEL 在一个空的 SKERNEL 主目录中像在你的机器上一样构建这个项目的 PHP。SKERNEL 用它固定版本的 static-php-cli（在 Linux 上还有固定版本的 Zig）构建，并保留零件。
 
 在发布任何东西之前，SKERNEL 会像在你的机器上一样从这些零件链接 PHP，而且每个 PHP 都必须能运行：所有扩展一起链接，并且打包成应用；每个扩展单独链接，并且对它的一次真实调用必须成功；以及 `skernel new` 创建的项目，单独一个，或加上 `super-kernel/redis`、`super-kernel/mysql` 或两者，它们的测试必须通过，打包出的应用必须能启动。在 macOS 上，每个链接出的程序只能引用系统的库。只要 SKERNEL 改为构建而不是链接某个 PHP，这次运行就失败；失败的平台什么都不发布。
 
