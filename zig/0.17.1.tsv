@@ -1,0 +1,7 @@
+# The official archives of Zig 0.17.1 that the release zig-0.17.1 repacks, one per line, separated by tabs: the
+# target, the SHA-256 of the official .tar.xz as https://ziglang.org/download/index.json publishes it, and the SHA-256
+# and the size in bytes of the tar stream inside it, which the repacked .tar.gz holds unchanged.
+x86_64-linux	3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a	c50d25ac9c482e434e199adbef1fba7a653efee1bea4a15419aff93951db97a6	390389760
+aarch64-linux	a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795	69718526af1184ff4aecabe8b9b3da9816d63d8450a44e51344c1994935a3f22	376576000
+x86_64-macos	9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7	20002e66eb30a30446ca1c268b50678bd0b0b2fb1d76c9a43dfcc4fb50a8c104	414525440
+aarch64-macos	75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d	313810f423a764b9e2d2b6e68c18eaa8df82028fab6379f808198b5c595d43ae	404049920
