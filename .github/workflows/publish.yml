@@ -1,10 +1,10 @@
 name: Publish
 
 # Builds a set of parts with the latest SKERNEL release on each platform, checks that SKERNEL links PHP from it, and
-# publishes it. The hourly run builds only when its inputs changed: a SKERNEL, PHP, or PECL release, or this repository.
-# GitHub starts it far less often than hourly, so a change of the process that reaches main also builds and publishes
-# at once. A manual run always builds, and a pull request that changes the process builds, checks, and packs every set
-# without publishing anything.
+# publishes it. The hourly run builds only when its inputs changed: a SKERNEL, PHP, or PECL release, or this workflow
+# or its scripts. GitHub starts it far less often than hourly, so a change of the process that reaches main also builds
+# and publishes at once. A manual run always builds, and a pull request that changes the process builds, checks, and
+# packs every set without publishing anything.
 on:
   schedule:
     - cron: '41 * * * *'
