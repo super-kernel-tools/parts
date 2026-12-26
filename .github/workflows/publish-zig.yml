@@ -1,0 +1,81 @@
+name: Publish Zig
+
+# Publishes, for each Zig version that zig/ lists, the release zig-<version>: the official archives repacked as
+# .tar.gz for a machine that cannot unpack .tar.xz, each holding the official tar stream unchanged. A release is
+# published once and its archives are never replaced, so the workflow runs only when its own files reach main, and on
+# demand; a pull request that changes them repacks and checks every archive without publishing anything. Repacking
+# depends on no platform, so one Linux runner serves every target.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/publish-zig.yml
+      - zig/**
+  pull_request:
+    paths:
+      - .github/workflows/publish-zig.yml
+      - zig/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-zig-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    name: Repack the official archives
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Repack and check them
+        run: |
+          for table in zig/*.tsv; do
+            version=$(basename "$table" .tsv)
+            zig/pack.sh "$version" "dist/$version"
+          done
+
+      # The archives are compressed already.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zig
+          path: dist
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    name: Publish the archives
+    needs: pack
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Creating the release, uploading its archives, and writing its notes need write access to the contents.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: zig
+          path: dist
+
+      - name: Publish what is not published yet
+        run: |
+          for table in zig/*.tsv; do
+            version=$(basename "$table" .tsv)
+            zig/publish.sh "$version" "dist/$version"
+          done
