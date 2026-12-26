@@ -40,10 +40,22 @@ Before anything is published, SKERNEL links PHP from these parts, as it would on
 
 An archive is never replaced or removed. A platform's index is replaced only by the index of a newer set of the same recipe, such as one with a newer `swoole`, and only once every archive that it names is published; the archives of the previous index stay.
 
+## Zig
+
+SKERNEL links PHP with a pinned release of [Zig](https://ziglang.org), whose official archives are `.tar.xz`. For a machine that cannot unpack `.tar.xz`, the release `zig-<version>` holds the same Zig as `.tar.gz`, for each Zig release that this repository lists in `zig/`, starting with `zig-0.17.1`:
+
+| Asset | Content |
+| --- | --- |
+| `zig-<target>-<version>.tar.gz` | The official archive `zig-<target>-<version>.tar.xz`, decompressed and compressed again with `gzip -n -9`, so that its tar stream is byte for byte the official one. |
+
+`<target>` is `x86_64-linux`, `aarch64-linux`, `x86_64-macos`, or `aarch64-macos`. The `Publish Zig` workflow downloads each official archive from Zig's community mirrors, or from ziglang.org when no mirror serves it, and checks it against the SHA-256 that [ziglang.org](https://ziglang.org/download/) publishes. It repacks the archive and checks its tar stream against the SHA-256 and the size that `zig/<version>.tsv` records, once unpacked and once more from the `.tar.gz`. It runs when its own files change on `main`, and on demand; a pull request that changes them repacks and checks every archive without publishing anything. Each archive is published once and never replaced or removed, and a run fails before it uploads anything when the release holds an archive with another tar stream. The notes of the release list the SHA-256 and the size of each tar stream.
+
 ## Digests
 
 The index records the SHA-256 digest of each archive and of each file in it. The digests guard against a damaged or incomplete download. They are published in the same releases as the archives, so the trust in the parts rests on this repository and its workflow.
 
+Zig is checked against its official release instead: a SKERNEL that downloads Zig from here pins the digest of each official archive and of the tar stream inside it, decompresses the `.tar.gz`, and checks the SHA-256 and the size of its tar stream before it unpacks anything, so the trust in Zig rests on its official release and not on this repository.
+
 ## License
 
-The scripts and the workflows of this repository are released under the [MIT License](LICENSE). The parts are builds of PHP, its extensions, and the libraries they link, each under its own license, which the license archive of each platform holds.
+The scripts and the workflows of this repository are released under the [MIT License](LICENSE). The parts are builds of PHP, its extensions, and the libraries they link, each under its own license, which the license archive of each platform holds. The Zig archives hold Zig's official builds, with Zig's own license.
