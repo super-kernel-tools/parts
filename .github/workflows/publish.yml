@@ -157,8 +157,16 @@ jobs:
           chmod +x "$RUNNER_TEMP/$asset"
           "$RUNNER_TEMP/$asset" --version
 
+      # The build takes the PECL releases that the inputs name.
+      - uses: actions/download-artifact@v8
+        with:
+          name: inputs
+          path: ${{ runner.temp }}/inputs
+
       - name: Build the parts
-        run: scripts/build-parts.sh "$RUNNER_TEMP/skernel-$PLATFORM" "$PLATFORM" "$RUNNER_TEMP/work"
+        run: |
+          scripts/build-parts.sh "$RUNNER_TEMP/skernel-$PLATFORM" "$PLATFORM" "$RUNNER_TEMP/work" \
+            "$RUNNER_TEMP/inputs/inputs.txt"
 
       - name: Check that SKERNEL links PHP from them
         run: scripts/check-parts.sh "$RUNNER_TEMP/skernel-$PLATFORM" "$PLATFORM" "$RUNNER_TEMP/work"
