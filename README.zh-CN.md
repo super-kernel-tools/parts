@@ -13,7 +13,7 @@
 
 ## 发布的内容
 
-每个发布名为 `php-<version>-<recipe>`，存放一个 PHP 版本在一种配方下的零件。配方是 SKERNEL 构建 PHP 所用条件的哈希：零件的格式、static-php-cli 与 Zig 的版本、构建选项，以及 SKERNEL 给 PHP 源码打的补丁。配方由 SKERNEL 计算，所以用别的配方构建的零件永远不会和它自己的混用。每个平台在一个发布中包含：
+每个发布名为 `php-<version>-<recipe>`，存放一个 PHP 版本在一种配方下的零件。配方是 SKERNEL 构建 PHP 所用条件的哈希：零件的格式、static-php-cli 与 Zig 的版本、构建选项、SKERNEL 给 PHP 源码打的补丁，以及它为补全扩展而向 static-php-cli 要求的内容：让 `mbstring` 具备正则函数、让 `gd` 具备 JPEG、WebP 和 FreeType 的开关与库，连同构建结果必须具备的、代表每项功能的一个函数。配方由 SKERNEL 计算，所以用别的配方构建的零件永远不会和它自己的混用。每个平台在一个发布中包含：
 
 | 资产 | 内容 |
 | --- | --- |

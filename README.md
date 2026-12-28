@@ -13,7 +13,7 @@ You do not use this repository directly: it is made for SKERNEL.
 
 ## What is published
 
-Each release, named `php-<version>-<recipe>`, holds the parts of one PHP version for one recipe. The recipe is a hash of what SKERNEL builds PHP with: the format of the parts, the static-php-cli and Zig releases, the build options, and the patches that SKERNEL applies to PHP's sources. SKERNEL computes it, so parts built with another recipe are never mixed with its own. For each platform a release holds:
+Each release, named `php-<version>-<recipe>`, holds the parts of one PHP version for one recipe. The recipe is a hash of what SKERNEL builds PHP with: the format of the parts, the static-php-cli and Zig releases, the build options, the patches that SKERNEL applies to PHP's sources, and what it asks static-php-cli for to complete an extension: the switches and libraries that give `mbstring` its regex functions and `gd` JPEG, WebP, and FreeType, with a function of each feature that the build has to have. SKERNEL computes it, so parts built with another recipe are never mixed with its own. For each platform a release holds:
 
 | Asset | Content |
 | --- | --- |
