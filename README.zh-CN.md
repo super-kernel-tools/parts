@@ -9,7 +9,7 @@
 你不需要直接使用本仓库：它是给 SKERNEL 用的。
 
 > [!NOTE]
-> 目前还没有哪个 SKERNEL 版本读取本仓库。从 `1.0.0-rc.16` 起，SKERNEL 会保留在本机构建时的零件，并从中链接。
+> 从 `1.0.0-rc.19` 起，SKERNEL 在本机没有哪套零件能用于它需要的 PHP 时读取本仓库，设置了 `"prebuilt": false` 的项目除外。SKERNEL `1.0.0-rc.18` 及更早版本不读取本仓库，而是从 [super-kernel-tools/runtimes](https://github.com/super-kernel-tools/runtimes) 下载预构建的运行时。
 
 ## 发布的内容
 
