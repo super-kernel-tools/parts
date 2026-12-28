@@ -9,11 +9,11 @@
 你不需要直接使用本仓库：它是给 SKERNEL 用的。
 
 > [!NOTE]
-> 目前还没有哪个 SKERNEL 版本读取本仓库。从 `1.0.0-rc.16` 起，SKERNEL 会保留在本机构建时的零件，并从中链接。
+> 从 `1.0.0-rc.19` 起，SKERNEL 在本机没有哪套零件能用于它需要的 PHP 时读取本仓库，设置了 `"prebuilt": false` 的项目除外。SKERNEL `1.0.0-rc.18` 及更早版本不读取本仓库，而是从 [super-kernel-tools/runtimes](https://github.com/super-kernel-tools/runtimes) 下载预构建的运行时。
 
 ## 发布的内容
 
-每个发布名为 `php-<version>-<recipe>`，存放一个 PHP 版本在一种配方下的零件。配方是 SKERNEL 构建 PHP 所用条件的哈希：零件的格式、static-php-cli 与 Zig 的版本、构建选项，以及 SKERNEL 给 PHP 源码打的补丁。配方由 SKERNEL 计算，所以用别的配方构建的零件永远不会和它自己的混用。每个平台在一个发布中包含：
+每个发布名为 `php-<version>-<recipe>`，存放一个 PHP 版本在一种配方下的零件。配方是 SKERNEL 构建 PHP 所用条件的哈希：零件的格式、static-php-cli 与 Zig 的版本、构建选项、SKERNEL 给 PHP 源码打的补丁，以及它为补全扩展而向 static-php-cli 要求的内容：让 `mbstring` 具备正则函数、让 `gd` 具备 JPEG、WebP 和 FreeType 的开关与库，连同构建结果必须具备的、代表每项功能的一个函数。配方由 SKERNEL 计算，所以用别的配方构建的零件永远不会和它自己的混用。每个平台在一个发布中包含：
 
 | 资产 | 内容 |
 | --- | --- |
