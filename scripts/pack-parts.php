@@ -13,6 +13,13 @@ declare(strict_types=1);
  * Usage: php pack-parts.php <set-directory> <output-directory>
  */
 
+/*
+ * The formats of a set's index that this script packs. Format 2 orders the objects by their paths and numbers the files
+ * of each group from 0000, where format 1 listed them in the order of the build's links and numbered them across the
+ * set; both keep the entries that the script reads, with the same meaning.
+ */
+const FORMATS = [1, 2];
+
 if (3 !== $argc) {
     fwrite(STDERR, "Usage: php pack-parts.php <set-directory> <output-directory>\n");
 
@@ -27,7 +34,7 @@ $fail = static function (string $message): never {
 };
 $index = json_decode((string) file_get_contents($set . '/index.json'), true, 512, JSON_THROW_ON_ERROR);
 
-if (1 !== $index['format']) {
+if (!in_array($index['format'], FORMATS, true)) {
     $fail(sprintf('The set in %s has the format %s, which this script does not know.', $set, $index['format']));
 }
 
