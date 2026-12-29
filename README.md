@@ -56,6 +56,21 @@ The index records the SHA-256 digest of each archive and of each file in it. The
 
 Zig is checked against its official release instead: a SKERNEL that downloads Zig from here pins the digest of each official archive and of the tar stream inside it, decompresses the `.tar.gz`, and checks the SHA-256 and the size of its tar stream before it unpacks anything, so the trust in Zig rests on its official release and not on this repository.
 
+## Mirrors
+
+A company or a region may mirror this repository; there is no official mirror. SKERNEL 1.0.0-rc.23 and later read the indexes and download the parts from the mirror that the environment variable `SKERNEL_PARTS_STORE` names, as [SKERNEL's README](https://github.com/super-kernel-tools/skernel#managed-php) describes. Only an `https://` address is accepted.
+
+A mirror holds a directory for each release tag with all of that release's files, such as `<address>/php-8.4.29-bcc2e7643de92f12/linux-x86_64.json` and `<address>/zig-0.17.1/`. Fill it, in its root directory, with each release that the SKERNEL releases of its users need: the `php-<version>-<recipe>` releases of their PHP versions and recipes, and the `zig-<version>` release of the Zig that SKERNEL pins, for Linux machines without `xz`. The release `inputs` is not needed:
+
+```bash
+gh release download php-8.4.29-bcc2e7643de92f12 -R super-kernel-tools/parts -D php-8.4.29-bcc2e7643de92f12 --skip-existing
+gh release download php-8.4.29-bcc2e7643de92f12 -R super-kernel-tools/parts -D php-8.4.29-bcc2e7643de92f12 --pattern '*.json' --clobber
+```
+
+Keep the mirror current. An archive is never replaced, but a newer set of the same recipe replaces a platform's index, and a new PHP release or recipe comes as a new release. The first command adds the archives that are new, and the second then replaces the indexes, so that no index names an archive that the mirror lacks.
+
+Trust a mirror as you trust this repository: its index decides the digests that SKERNEL checks the parts against, so a mirror that alters an index can alter the parts. Zig is still checked against the pinned digest of its official archive.
+
 ## License
 
 The scripts and the workflows of this repository are released under the [MIT License](LICENSE). The parts are builds of PHP, its extensions, and the libraries they link, each under its own license, which the license archive of each platform holds. The Zig archives hold Zig's official builds, with Zig's own license.
