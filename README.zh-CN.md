@@ -56,6 +56,21 @@ SKERNEL 用固定版本的 [Zig](https://ziglang.org) 链接 PHP，而 Zig 的�
 
 Zig 则按它的官方发布核对：从这里下载 Zig 的 SKERNEL 固定了每个官方压缩包及其中 tar 流的摘要，它会解压 `.tar.gz`，在解开任何东西之前核对 tar 流的 SHA-256 和大小，所以对 Zig 的信任建立在它的官方发布之上，而不是本仓库。
 
+## 镜像
+
+公司或某个地区可以为本仓库建立镜像；官方不提供镜像。SKERNEL 1.0.0-rc.23 及更高版本会从环境变量 `SKERNEL_PARTS_STORE` 指定的镜像读取索引、下载零件，详见 [SKERNEL 的 README](https://github.com/super-kernel-tools/skernel/blob/main/README.zh-CN.md#受管-php)。只接受 `https://` 地址。
+
+镜像中每个发布标签对应一个目录，里面是该发布的全部文件，例如 `<address>/php-8.4.29-bcc2e7643de92f12/linux-x86_64.json` 和 `<address>/zig-0.17.1/`。在镜像的根目录中填入其用户的 SKERNEL 版本所需的每个发布：对应其 PHP 版本和配方的 `php-<version>-<recipe>` 发布，以及 SKERNEL 固定的 Zig 版本的 `zig-<version>` 发布，供没有 `xz` 的 Linux 机器使用。不需要 `inputs` 这个发布：
+
+```bash
+gh release download php-8.4.29-bcc2e7643de92f12 -R super-kernel-tools/parts -D php-8.4.29-bcc2e7643de92f12 --skip-existing
+gh release download php-8.4.29-bcc2e7643de92f12 -R super-kernel-tools/parts -D php-8.4.29-bcc2e7643de92f12 --pattern '*.json' --clobber
+```
+
+镜像需要保持更新。压缩包永远不会被替换，但同一配方下更新的一套零件会替换一个平台的索引，新的 PHP 版本或新的配方则以新的发布出现。第一条命令补上新增的压缩包，第二条随后替换索引，这样任何索引列出的压缩包都已在镜像中。
+
+请像信任本仓库那样信任镜像：SKERNEL 依据镜像索引中的摘要校验零件，篡改了索引的镜像也就能篡改零件。Zig 仍然按其官方压缩包的固定摘要校验。
+
 ## 许可证
 
 本仓库的脚本和工作流以 [MIT 许可证](LICENSE)发布。零件是 PHP、它的扩展以及它们所链接的库的构建结果，各自适用其许可证，每个平台的许可证压缩包中收录了这些许可证。Zig 压缩包是 Zig 的官方构建，附有 Zig 自己的许可证。
