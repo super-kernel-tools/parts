@@ -1,0 +1,74 @@
+name: Publish Sources
+
+# Publishes the release sources-<digest> of sources/manifest.json, SKERNEL's recipe manifest, where <digest> is the
+# first 16 hex characters of the manifest's SHA-256: every source that it pins and static-php-cli's pkg-config for each
+# platform as .tar.gz, each checked against its pinned upstream digest and tar stream, the manifest itself, and the
+# index of the archives. A release is published once and its assets are never replaced, so the workflow runs only when
+# its own files reach main, and on demand; a pull request that changes them downloads, repacks, and checks every archive
+# without publishing anything. Packing depends on no platform, so one Linux runner serves every platform.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/publish-sources.yml
+      - sources/**
+  pull_request:
+    paths:
+      - .github/workflows/publish-sources.yml
+      - sources/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-sources-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    name: Pack the sources
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download, repack, and check them
+        run: sources/pack.sh dist
+
+      # The archives are compressed already.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sources
+          path: dist
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    name: Publish the sources
+    needs: pack
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Creating the release, uploading its assets, and writing its notes need write access to the contents.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: sources
+          path: dist
+
+      - name: Publish what is not published yet
+        run: sources/publish.sh dist
