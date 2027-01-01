@@ -34,7 +34,7 @@
 
 ## 零件如何构建
 
-`Publish` 工作流每小时检查一次 SKERNEL、PHP 或 PECL 是否有新的发布改变了 SKERNEL 要构建的内容，有变化时才在每个平台的 GitHub 托管 Runner 上运行最新发布的 SKERNEL；工作流或其脚本的改动合并到 `main` 时也会运行，还可以手动触发。在每个平台上，它用 `skernel new` 创建一个项目，要求每个提供的扩展以及 `super-kernel/redis`（它带来 SuperKernel 对 `swoole` 和 `redis` 的版本范围），把项目固定为检查时在 PECL 上看到的这两个扩展的版本，这样某个 Runner 看到的 PECL 列表较旧时，运行会失败，而不是构建出较旧的版本；然后让 SKERNEL 在一个空的 SKERNEL 主目录中像在你的机器上一样构建这个项目的 PHP。SKERNEL 用它固定版本的 static-php-cli（在 Linux 上还有固定版本的 Zig）构建，并保留零件。
+`Publish` 工作流每小时检查一次 SKERNEL、PHP 或 PECL 是否有新的发布改变了 SKERNEL 要构建的内容，有变化时才在每个平台的 GitHub 托管 Runner 上运行最新发布的 SKERNEL；工作流或其脚本的改动合并到 `main` 时也会运行，还可以手动触发。在每个平台上，它用 `skernel new` 创建一个项目，要求每个提供的扩展以及 `super-kernel/redis`（它带来 SuperKernel 对 `swoole` 和 `redis` 的版本范围），把项目固定为检查时在 PECL 上看到的这两个扩展的版本，这样某个 Runner 看到的 PECL 列表较旧时，运行会失败，而不是构建出较旧的版本；然后让 SKERNEL 在一个空的 SKERNEL 主目录中像在你的机器上一样构建这个项目的 PHP。构建之前，它会把一次构建可能取用的 PHP 和 PECL 源码镜像到 [源码](#源码) 一节所述的发布中，这一步失败的运行不会构建任何东西。SKERNEL 用它固定版本的 static-php-cli（在 Linux 上还有固定版本的 Zig）构建，并保留零件。
 
 在发布任何东西之前，SKERNEL 会像在你的机器上一样从这些零件链接 PHP，而且每个 PHP 都必须能运行：所有扩展一起链接，并且打包成应用；每个扩展单独链接，并且对它的一次真实调用必须成功；以及 `skernel new` 创建的项目，单独一个，或加上 `super-kernel/redis`、`super-kernel/mysql` 或两者，它们的测试必须通过，打包出的应用必须能启动。在 macOS 上，每个链接出的程序只能引用系统的库。只要 SKERNEL 改为构建而不是链接某个 PHP，这次运行就失败；失败的平台什么都不发布。
 
@@ -42,7 +42,7 @@
 
 ## Zig
 
-SKERNEL 用固定版本的 [Zig](https://ziglang.org) 链接 PHP，而 Zig 的官方压缩包是 `.tar.xz`。为了无法解开 `.tar.xz` 的机器，本仓库在 `zig/` 中列出的每个 Zig 版本都有一个发布 `zig-<version>`，以 `.tar.gz` 存放同样的 Zig，第一个是 `zig-0.17.1`：
+SKERNEL 用固定版本的 [Zig](https://ziglang.org) 链接 PHP，而 Zig 的官方压缩包是 `.tar.xz`。本仓库在 `zig/` 中列出的每个 Zig 版本都有一个发布 `zig-<version>`，以 `.tar.gz` 存放同样的 Zig，SKERNEL 1.0.0-rc.28 及更高版本在每个平台上都下载它，并且不借助机器上的任何程序解开它，第一个是 `zig-0.17.1`：
 
 | 资产 | 内容 |
 | --- | --- |
@@ -67,6 +67,16 @@ SKERNEL 用 static-php-cli 从 PHP、它的扩展以及它们用到的库的源�
 
 维护者用 `php sources/update.php` 修改清单，它需要 PHP 8.4、`gh` 和 `xz`。它按 static-php-cli 2.8.5 的方式解析每个源码，或者采用以 `<source>=<version>` 给出的版本；下载每个压缩包，并在上游公布了摘要时用它核对，例如 GitHub 为发布资产给出的摘要；测量其 tar 流；写出清单；并打印新旧版本。同样的版本得到逐字节相同的清单。改动通过拉取请求提交，清单的差异就是审查的内容，工作流会再次核对每个压缩包。
 
+确实取决于 PHP 版本或所选 `swoole` 和 `redis` 版本的源码，存放在两个只增不减的发布中，使一次构建今天和一年后取到的每个这类压缩包都相同：
+
+| 发布与资产 | 内容 |
+| --- | --- |
+| `sources-php-src`：`php-<version>.tar.gz` | php.net 自己的 PHP 发布源码压缩包，逐字节保留，覆盖 SuperKernel 的 PHP 范围内的每个发布。 |
+| `sources-pecl`：`<extension>-<version>.tgz` | PECL 上 `swoole` 或 `redis` 在 SuperKernel 版本范围内的稳定发布的压缩包，保留首次镜像时 PECL 提供的内容。 |
+| `index.json`，每个发布各一份 | 每个压缩包的名称、版本、文件名、SHA-256 和大小（取 GitHub 报告的值），以及首次镜像的日期（UTC）。 |
+
+`Publish` 工作流在构建之前把一次构建可能取用的内容加入这两个发布：检查时找到的、SuperKernel 的 PHP 范围内的 PHP 发布，以及它所构建的项目接受的 PECL 上 `swoole` 和 `redis` 的每个稳定发布。它不带任何凭据下载每个压缩包。PHP 压缩包必须与 php.net 发布索引为该文件公布的 SHA-256 一致，否则运行失败。PECL 不公布摘要，所以 PECL 压缩包必须是只含 `package.xml` 和 `<extension>-<version>/` 的 gzip tar 包，`index.json` 记录的是它首次镜像时的 SHA-256。发布中已有的压缩包不会再次下载；之后某次下载与 `index.json` 记录的摘要不同时会报告出来，首次镜像的压缩包保持不变。压缩包永远不会被替换或删除；`index.json` 是唯一会被替换的资产，每次加入压缩包并上传完成后替换。某项核对失败，或者发布中某个压缩包的摘要与其 `index.json` 的记录不同时，运行会在上传任何东西之前失败。改动流程的拉取请求会下载并核对这些压缩包，但不发布任何东西。
+
 ## 摘要
 
 索引记录了每个压缩包以及其中每个文件的 SHA-256 摘要。这些摘要用来发现损坏或不完整的下载。它们与压缩包发布在同一个发布中，所以对零件的信任建立在本仓库及其工作流之上。
@@ -75,11 +85,13 @@ Zig 则按它的官方发布核对：从这里下载 Zig 的 SKERNEL 固定了�
 
 源码也以同样的方式由清单固定：清单记录了每个 tar 流的 SHA-256 和大小，所以持有清单副本的读取方无论从谁那里取得 `sources-<digest>` 的压缩包，都能在解开任何东西之前核对它。
 
+发布 `sources-php-src` 和 `sources-pecl` 在各自的 `index.json` 中记录每个压缩包的 SHA-256。PHP 压缩包无论从谁那里取得，还可以按 php.net 为它公布的 SHA-256 核对。PECL 压缩包只能按本仓库首次镜像它时记录的摘要核对，所以对这些压缩包的信任建立在本仓库以及当时的 PECL 之上。
+
 ## 镜像
 
 公司或某个地区可以为本仓库建立镜像；官方不提供镜像。SKERNEL 1.0.0-rc.23 及更高版本会从环境变量 `SKERNEL_PARTS_STORE` 指定的镜像读取索引、下载零件，详见 [SKERNEL 的 README](https://github.com/super-kernel-tools/skernel/blob/main/README.zh-CN.md#受管-php)。只接受 `https://` 地址。
 
-镜像中每个发布标签对应一个目录，里面是该发布的全部文件，例如 `<address>/php-8.4.29-bcc2e7643de92f12/linux-x86_64.json` 和 `<address>/zig-0.17.1/`。在镜像的根目录中填入其用户的 SKERNEL 版本所需的每个发布：对应其 PHP 版本和配方的 `php-<version>-<recipe>` 发布，以及 SKERNEL 固定的 Zig 版本的 `zig-<version>` 发布，供没有 `xz` 的 Linux 机器使用。不需要 `inputs` 这个发布：
+镜像中每个发布标签对应一个目录，里面是该发布的全部文件，例如 `<address>/php-8.4.29-bcc2e7643de92f12/linux-x86_64.json` 和 `<address>/zig-0.17.1/`。在镜像的根目录中填入其用户的 SKERNEL 版本所需的每个发布：对应其 PHP 版本和配方的 `php-<version>-<recipe>` 发布，以及 SKERNEL 固定的 Zig 版本的 `zig-<version>` 发布，SKERNEL 1.0.0-rc.28 及更高版本在每个平台上都从它下载 Zig。不需要 `inputs` 这个发布：
 
 ```bash
 gh release download php-8.4.29-bcc2e7643de92f12 -R super-kernel-tools/parts -D php-8.4.29-bcc2e7643de92f12 --skip-existing
@@ -94,7 +106,16 @@ gh release download php-8.4.29-bcc2e7643de92f12 -R super-kernel-tools/parts -D p
 gh release download sources-<digest> -R super-kernel-tools/parts -D sources-<digest>
 ```
 
-请像信任本仓库那样信任镜像：SKERNEL 依据镜像索引中的摘要校验零件，篡改了索引的镜像也就能篡改零件。Zig 仍然按其官方压缩包的固定摘要校验，源码也可以按固定它们的清单校验。
+这样的镜像还要在对应标签的目录中存放 `sources-php-src` 和 `sources-pecl`，例如 `<address>/sources-pecl/index.json`。它们只增不减，所以要像零件的发布那样保持更新：第一条命令补上新增的压缩包，第二条随后替换索引，这样索引列出的压缩包都已在镜像中：
+
+```bash
+gh release download sources-php-src -R super-kernel-tools/parts -D sources-php-src --skip-existing
+gh release download sources-php-src -R super-kernel-tools/parts -D sources-php-src --pattern index.json --clobber
+gh release download sources-pecl -R super-kernel-tools/parts -D sources-pecl --skip-existing
+gh release download sources-pecl -R super-kernel-tools/parts -D sources-pecl --pattern index.json --clobber
+```
+
+请像信任本仓库那样信任镜像：SKERNEL 依据镜像索引中的摘要校验零件，篡改了索引的镜像也就能篡改零件。Zig 仍然按其官方压缩包的固定摘要校验，`sources-<digest>` 的源码可以按固定它们的清单校验，每个 PHP 压缩包可以按 php.net 的摘要校验；篡改了 `sources-pecl` 索引的镜像也就能篡改其中的压缩包。
 
 ## 许可证
 

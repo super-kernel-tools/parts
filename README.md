@@ -34,7 +34,7 @@ Parts are published for `linux-x86_64`, `linux-aarch64`, `macos-aarch64`, and `m
 
 ## How the parts are built
 
-The `Publish` workflow checks every hour whether a SKERNEL, PHP, or PECL release changed what SKERNEL would build, and then runs the latest SKERNEL release on GitHub-hosted runners of each platform; it also runs when a change to the workflow or its scripts reaches `main`, and on demand. On each platform it creates a project with `skernel new`, requires every offered extension and `super-kernel/redis`, which brings SuperKernel's version ranges of `swoole` and `redis`, pins the project to the releases of both that the check found on PECL, so that a runner whose view of PECL is older fails instead of building an older release, and lets SKERNEL build that project's PHP in an empty SKERNEL home, as it would on your machine. SKERNEL builds it with its pinned releases of static-php-cli and, on Linux, Zig, and keeps the parts.
+The `Publish` workflow checks every hour whether a SKERNEL, PHP, or PECL release changed what SKERNEL would build, and then runs the latest SKERNEL release on GitHub-hosted runners of each platform; it also runs when a change to the workflow or its scripts reaches `main`, and on demand. On each platform it creates a project with `skernel new`, requires every offered extension and `super-kernel/redis`, which brings SuperKernel's version ranges of `swoole` and `redis`, pins the project to the releases of both that the check found on PECL, so that a runner whose view of PECL is older fails instead of building an older release, and lets SKERNEL build that project's PHP in an empty SKERNEL home, as it would on your machine. Before it builds, it mirrors the PHP and PECL sources that a build may take into the releases that the section [Sources](#sources) describes, and a run in which that fails builds nothing. SKERNEL builds it with its pinned releases of static-php-cli and, on Linux, Zig, and keeps the parts.
 
 Before anything is published, SKERNEL links PHP from these parts, as it would on your machine, and every PHP has to run: with every extension together, also packaged as an application; with each extension alone, where one real call into it has to succeed; and for the projects that `skernel new` creates, alone and with `super-kernel/redis`, `super-kernel/mysql`, or both, whose tests pass and whose packaged application starts. On macOS, every linked program may name only the system's libraries. A PHP that SKERNEL would build instead of linking fails the run, and a failed platform publishes nothing.
 
@@ -42,7 +42,7 @@ An archive is never replaced or removed. A platform's index is replaced only by 
 
 ## Zig
 
-SKERNEL links PHP with a pinned release of [Zig](https://ziglang.org), whose official archives are `.tar.xz`. For a machine that cannot unpack `.tar.xz`, the release `zig-<version>` holds the same Zig as `.tar.gz`, for each Zig release that this repository lists in `zig/`, starting with `zig-0.17.1`:
+SKERNEL links PHP with a pinned release of [Zig](https://ziglang.org), whose official archives are `.tar.xz`. The release `zig-<version>` holds the same Zig as `.tar.gz`, which SKERNEL 1.0.0-rc.28 and later download on every platform and unpack without any program of the machine, for each Zig release that this repository lists in `zig/`, starting with `zig-0.17.1`:
 
 | Asset | Content |
 | --- | --- |
@@ -67,6 +67,16 @@ The `Publish Sources` workflow downloads each upstream archive without any crede
 
 A maintainer changes the manifest with `php sources/update.php`, which needs PHP 8.4, `gh`, and `xz`. It resolves each source as static-php-cli 2.8.5 would, or takes the versions given as `<source>=<version>`; downloads each archive and checks it against the digest that its upstream publishes where there is one, such as GitHub's digest of a release asset; measures its tar stream; writes the manifest; and prints the old and the new versions. The same versions give the same manifest byte for byte. The change goes through a pull request, where the diff of the manifest is the review and the workflow checks every archive again.
 
+The sources that do depend on the PHP version or on the selected releases of `swoole` and `redis` are kept in two releases that only grow, so that a build takes the same archive of each of them today and in a year:
+
+| Release and asset | Content |
+| --- | --- |
+| `sources-php-src`: `php-<version>.tar.gz` | php.net's own source archive of a PHP release, byte for byte, for each release within SuperKernel's PHP range. |
+| `sources-pecl`: `<extension>-<version>.tgz` | PECL's archive of a stable release of `swoole` or `redis` within SuperKernel's ranges, as PECL served it when it was first mirrored. |
+| `index.json`, in each | Each archive's name, version, file name, SHA-256, and size, as GitHub reports them, and the day in UTC when it was first mirrored. |
+
+Before the `Publish` workflow builds, it adds to them what a build may take: the PHP releases that its check found within SuperKernel's PHP range, and every stable release of `swoole` and `redis` on PECL that the project it builds accepts. It downloads each archive without any credential. A PHP archive has to match the SHA-256 that php.net's release index publishes for that file, or the run fails. PECL publishes no digest, so a PECL archive has to be a gzip tar that holds only `package.xml` and `<extension>-<version>/`, and `index.json` records its SHA-256 as first mirrored. An archive that a release holds already is not downloaded again, and a later download that differs from the digest that `index.json` records is reported, while the archive first mirrored stays. An archive is never replaced or removed; `index.json` is the one asset that is replaced, each time archives are added, once they are uploaded. A run fails before it uploads anything when a check fails, or when a release holds an archive with another digest than its `index.json` records. A pull request that changes the process downloads and checks these archives without publishing anything.
+
 ## Digests
 
 The index records the SHA-256 digest of each archive and of each file in it. The digests guard against a damaged or incomplete download. They are published in the same releases as the archives, so the trust in the parts rests on this repository and its workflow.
@@ -75,11 +85,13 @@ Zig is checked against its official release instead: a SKERNEL that downloads Zi
 
 The sources are pinned by their manifest in the same way: it records the SHA-256 and the size of each tar stream, so a reader that carries a copy of the manifest can check each archive of `sources-<digest>`, whoever serves it, before it unpacks anything.
 
+The releases `sources-php-src` and `sources-pecl` record the SHA-256 of each archive in their `index.json`. A PHP archive can also be checked against the SHA-256 that php.net publishes for it, whoever serves it. A PECL archive can be checked only against the digest that this repository recorded when it first mirrored it, so the trust in those archives rests on this repository and on PECL at that moment.
+
 ## Mirrors
 
 A company or a region may mirror this repository; there is no official mirror. SKERNEL 1.0.0-rc.23 and later read the indexes and download the parts from the mirror that the environment variable `SKERNEL_PARTS_STORE` names, as [SKERNEL's README](https://github.com/super-kernel-tools/skernel#managed-php) describes. Only an `https://` address is accepted.
 
-A mirror holds a directory for each release tag with all of that release's files, such as `<address>/php-8.4.29-bcc2e7643de92f12/linux-x86_64.json` and `<address>/zig-0.17.1/`. Fill it, in its root directory, with each release that the SKERNEL releases of its users need: the `php-<version>-<recipe>` releases of their PHP versions and recipes, and the `zig-<version>` release of the Zig that SKERNEL pins, for Linux machines without `xz`. The release `inputs` is not needed:
+A mirror holds a directory for each release tag with all of that release's files, such as `<address>/php-8.4.29-bcc2e7643de92f12/linux-x86_64.json` and `<address>/zig-0.17.1/`. Fill it, in its root directory, with each release that the SKERNEL releases of its users need: the `php-<version>-<recipe>` releases of their PHP versions and recipes, and the `zig-<version>` release of the Zig that SKERNEL pins, which SKERNEL 1.0.0-rc.28 and later download on every platform. The release `inputs` is not needed:
 
 ```bash
 gh release download php-8.4.29-bcc2e7643de92f12 -R super-kernel-tools/parts -D php-8.4.29-bcc2e7643de92f12 --skip-existing
@@ -94,7 +106,16 @@ A mirror that serves builds from source also holds the `sources-<digest>` releas
 gh release download sources-<digest> -R super-kernel-tools/parts -D sources-<digest>
 ```
 
-Trust a mirror as you trust this repository: its index decides the digests that SKERNEL checks the parts against, so a mirror that alters an index can alter the parts. Zig is still checked against the pinned digest of its official archive, and the sources can be checked against the manifest that pins them.
+Such a mirror also holds `sources-php-src` and `sources-pecl`, in the directories of their tags, such as `<address>/sources-pecl/index.json`. They only grow, so keep them current as the releases of parts: the first command adds the archives that are new, and the second then replaces the index, so that it names no archive that the mirror lacks:
+
+```bash
+gh release download sources-php-src -R super-kernel-tools/parts -D sources-php-src --skip-existing
+gh release download sources-php-src -R super-kernel-tools/parts -D sources-php-src --pattern index.json --clobber
+gh release download sources-pecl -R super-kernel-tools/parts -D sources-pecl --skip-existing
+gh release download sources-pecl -R super-kernel-tools/parts -D sources-pecl --pattern index.json --clobber
+```
+
+Trust a mirror as you trust this repository: its index decides the digests that SKERNEL checks the parts against, so a mirror that alters an index can alter the parts. Zig is still checked against the pinned digest of its official archive, the sources of `sources-<digest>` can be checked against the manifest that pins them, and each PHP archive against php.net's digest; a mirror that alters the index of `sources-pecl` can alter its archives.
 
 ## License
 
