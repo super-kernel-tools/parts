@@ -138,24 +138,7 @@ jobs:
         run: echo "SKERNEL_HOME=$RUNNER_TEMP/skernel-home" >> "$GITHUB_ENV"
 
       - name: Download the latest SKERNEL
-        run: |
-          asset="skernel-$PLATFORM"
-          filter=".assets[] | select(.name == \"$asset\") | .digest"
-          digest=$(gh api repos/super-kernel-tools/skernel/releases/latest --jq "$filter")
-          gh release download --repo super-kernel-tools/skernel --pattern "$asset" --dir "$RUNNER_TEMP"
-
-          case "$RUNNER_OS" in
-            macOS) actual=$(shasum -a 256 "$RUNNER_TEMP/$asset" | cut -d ' ' -f 1) ;;
-            *) actual=$(sha256sum "$RUNNER_TEMP/$asset" | cut -d ' ' -f 1) ;;
-          esac
-
-          if [ "sha256:$actual" != "$digest" ]; then
-            echo "::error::$asset does not match the digest of its release."
-            exit 1
-          fi
-
-          chmod +x "$RUNNER_TEMP/$asset"
-          "$RUNNER_TEMP/$asset" --version
+        run: scripts/download-skernel.sh "$PLATFORM" "$RUNNER_TEMP"
 
       # The build takes the PECL releases that the inputs name.
       - uses: actions/download-artifact@v8

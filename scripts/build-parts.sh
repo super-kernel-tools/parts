@@ -1,7 +1,7 @@
 #!/bin/sh
 # Lets SKERNEL build PHP with every offered extension, which keeps the objects of the build as a set of parts in the
-# SKERNEL home, with the PECL releases that the given inputs of list-inputs.sh name. It leaves the project that
-# `skernel new` created beside it, and composer/semver for pin-pecl-releases.php, for the checks.
+# SKERNEL home, with the PECL releases that the given inputs of list-inputs.sh name. It leaves the projects of
+# create-project.sh, and composer/semver for pin-pecl-releases.php, for the checks.
 #
 # Usage: SKERNEL_HOME=<directory> build-parts.sh <skernel-binary> <platform> <work-directory> <inputs>
 set -eu
@@ -18,23 +18,11 @@ if [ -e "$SKERNEL_HOME/parts" ]; then
     exit 1
 fi
 
-mkdir -p "$work"
-"$skernel" new -n "$work/new"
-cp -R "$work/new" "$work/all"
-
-# super-kernel/redis brings the version ranges of swoole and redis that a SuperKernel project requires, so that the set
-# has the versions that SKERNEL selects for such a project. It comes last: Composer would take a requirement that
-# follows a bare package name for that package's version.
-requirements=$(sh "$scripts/extensions.sh" "$platform" | sed 's/^\(.*\)$/ext-\1:*/')
-# shellcheck disable=SC2086 # Each requirement is a word of its own.
-composer require $requirements super-kernel/redis --working-dir="$work/all" --no-interaction --no-progress \
-    --ignore-platform-reqs
+sh "$scripts/create-project.sh" "$skernel" "$platform" "$work"
 
 # The project requires the releases of swoole and redis that the inputs name. A runner can see an older listing of
 # PECL than the inputs did, for hours after a release; SKERNEL then fails instead of building the older release, so the
 # run records no inputs and the next one tries again.
-mkdir "$work/semver"
-composer require composer/semver:^3.4 --working-dir="$work/semver" --no-interaction --no-progress --quiet
 releases=$(php "$scripts/pin-pecl-releases.php" "$work/semver/vendor/autoload.php" "$inputs" "$work/all")
 
 if [ -n "$releases" ]; then
