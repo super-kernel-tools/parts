@@ -50,11 +50,30 @@ SKERNEL links PHP with a pinned release of [Zig](https://ziglang.org), whose off
 
 `<target>` is `x86_64-linux`, `aarch64-linux`, `x86_64-macos`, or `aarch64-macos`. The `Publish Zig` workflow downloads each official archive from Zig's community mirrors, or from ziglang.org when no mirror serves it, and checks it against the SHA-256 that [ziglang.org](https://ziglang.org/download/) publishes. It repacks the archive and checks its tar stream against the SHA-256 and the size that `zig/<version>.tsv` records, once unpacked and once more from the `.tar.gz`. It runs when its own files change on `main`, and on demand; a pull request that changes them repacks and checks every archive without publishing anything. Each archive is published once and never replaced or removed, and a run fails before it uploads anything when the release holds an archive with another tar stream. The notes of the release list the SHA-256 and the size of each tar stream.
 
+## Sources
+
+SKERNEL builds PHP with static-php-cli from the sources of PHP, its extensions, and the libraries that they use. `sources/manifest.json` pins one version of every source that depends neither on the PHP version nor on the releases of `swoole` and `redis` that SKERNEL selects, by the content of its archive, and the release `sources-<digest>` holds those sources, so that a build takes the same sources today and in a year. `<digest>` is the first 16 hex characters of the SHA-256 of `sources/manifest.json`. Each change of the manifest comes as a new release, and an older release stays for whoever pins it:
+
+| Asset | Content |
+| --- | --- |
+| `<source>-<version>.tar.gz` | One source, such as `openssl-3.5.10.tar.gz`, or `micro-fb6d497b6f4c.tar.gz` for a commit. An upstream `.tar.gz` or `.tgz` archive is kept byte for byte; an upstream `.tar.xz` archive is decompressed and compressed again with `gzip -n -9`, so that its tar stream is byte for byte the upstream one. |
+| `pkg-config-<platform>-<release>.tar.gz` | static-php-cli's `pkg-config` for one platform, from the release `<release>` of static-php-cli's hosted packages, compressed again in the same way. |
+| `manifest.json` | The manifest itself, unchanged: for each source its version, its upstream URL and the SHA-256 of that archive, the SHA-256 and the size of its tar stream, for an archive that GitHub generates from Git the commit, the file name, and where static-php-cli reads its license from; the offered extensions of each platform; and for `pkg-config` the same pins and the file that a build takes from the archive. |
+| `index.json` | Each archive's name, SHA-256, and size, as GitHub reports them. It is uploaded last, so a release that holds it is complete. |
+
+`<source>` is static-php-cli's name of the source. The first manifest pins 30 sources, which are about 210 MB with the four `pkg-config` archives, at the versions that the release `php-8.4.29-bcc2e7643de92f12` was built from.
+
+The `Publish Sources` workflow downloads each upstream archive without any credential and checks it against the SHA-256 that the manifest pins. It repacks the archive and checks its tar stream against the pinned SHA-256 and size, and for an archive that GitHub generates from Git the commit that the pax header of the tar stream names against the pinned commit, once from the upstream archive and once more from the `.tar.gz`. It runs when its own files change on `main`, and on demand; a pull request that changes them downloads, repacks, and checks every archive without publishing anything. Each asset is published once and never replaced or removed, and a run fails before it uploads anything when the release holds an archive with another tar stream.
+
+A maintainer changes the manifest with `php sources/update.php`, which needs PHP 8.4, `gh`, and `xz`. It resolves each source as static-php-cli 2.8.5 would, or takes the versions given as `<source>=<version>`; downloads each archive and checks it against the digest that its upstream publishes where there is one, such as GitHub's digest of a release asset; measures its tar stream; writes the manifest; and prints the old and the new versions. The same versions give the same manifest byte for byte. The change goes through a pull request, where the diff of the manifest is the review and the workflow checks every archive again.
+
 ## Digests
 
 The index records the SHA-256 digest of each archive and of each file in it. The digests guard against a damaged or incomplete download. They are published in the same releases as the archives, so the trust in the parts rests on this repository and its workflow.
 
 Zig is checked against its official release instead: a SKERNEL that downloads Zig from here pins the digest of each official archive and of the tar stream inside it, decompresses the `.tar.gz`, and checks the SHA-256 and the size of its tar stream before it unpacks anything, so the trust in Zig rests on its official release and not on this repository.
+
+The sources are pinned by their manifest in the same way: it records the SHA-256 and the size of each tar stream, so a reader that carries a copy of the manifest can check each archive of `sources-<digest>`, whoever serves it, before it unpacks anything.
 
 ## Mirrors
 
@@ -69,8 +88,14 @@ gh release download php-8.4.29-bcc2e7643de92f12 -R super-kernel-tools/parts -D p
 
 Keep the mirror current. An archive is never replaced, but a newer set of the same recipe replaces a platform's index, and a new PHP release or recipe comes as a new release. The first command adds the archives that are new, and the second then replaces the indexes, so that no index names an archive that the mirror lacks.
 
-Trust a mirror as you trust this repository: its index decides the digests that SKERNEL checks the parts against, so a mirror that alters an index can alter the parts. Zig is still checked against the pinned digest of its official archive.
+A mirror that serves builds from source also holds the `sources-<digest>` release of each recipe manifest that the SKERNEL releases of its users carry, in the directory of its tag, such as `<address>/sources-<digest>/index.json`. Such a release does not change once its `index.json` is there, so it is downloaded once:
+
+```bash
+gh release download sources-<digest> -R super-kernel-tools/parts -D sources-<digest>
+```
+
+Trust a mirror as you trust this repository: its index decides the digests that SKERNEL checks the parts against, so a mirror that alters an index can alter the parts. Zig is still checked against the pinned digest of its official archive, and the sources can be checked against the manifest that pins them.
 
 ## License
 
-The scripts and the workflows of this repository are released under the [MIT License](LICENSE). The parts are builds of PHP, its extensions, and the libraries they link, each under its own license, which the license archive of each platform holds. The Zig archives hold Zig's official builds, with Zig's own license.
+The scripts and the workflows of this repository are released under the [MIT License](LICENSE). The parts are builds of PHP, its extensions, and the libraries they link, each under its own license, which the license archive of each platform holds. The Zig archives hold Zig's official builds, with Zig's own license. The source archives hold the sources as their upstreams publish them, each under its own license.
