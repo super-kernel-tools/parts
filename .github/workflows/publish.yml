@@ -4,7 +4,9 @@ name: Publish
 # publishes it. The hourly run builds only when its inputs changed: a SKERNEL, PHP, or PECL release, or this workflow
 # or its scripts. GitHub starts it far less often than hourly, so a change of the process that reaches main also builds
 # and publishes at once. A manual run always builds, and a pull request that changes the process builds, checks, and
-# packs every set without publishing anything.
+# packs every set without publishing anything. Before a build, the sources of the PHP and PECL releases that it may take
+# are mirrored into the releases sources-php-src and sources-pecl, which only grow; a pull request downloads and checks
+# them without publishing.
 on:
   schedule:
     - cron: '41 * * * *'
@@ -70,10 +72,90 @@ jobs:
           path: inputs.txt
           if-no-files-found: error
 
-  build:
-    name: Build ${{ matrix.platform }}
+  sources:
+    name: Check the versioned sources
     needs: inputs
     if: needs.inputs.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: phar, zlib
+          tools: composer:v2
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: inputs
+          path: ${{ runner.temp }}/inputs
+
+      # The releases are those that the build accepts for the project that it builds, on any platform alike.
+      - name: List the PHP and PECL releases of the inputs that a build may take
+        env:
+          SKERNEL_HOME: ${{ runner.temp }}/skernel-home
+        run: |
+          scripts/download-skernel.sh linux-x86_64 "$RUNNER_TEMP"
+          scripts/create-project.sh "$RUNNER_TEMP/skernel-linux-x86_64" linux-x86_64 "$RUNNER_TEMP/work"
+          mkdir versioned
+          php scripts/pin-pecl-releases.php --all "$RUNNER_TEMP/work/semver/vendor/autoload.php" \
+            "$RUNNER_TEMP/inputs/inputs.txt" "$RUNNER_TEMP/work/all" > versioned/releases.txt
+          cat versioned/releases.txt
+
+      - name: Download and check the archives that the releases lack
+        run: scripts/mirror-sources.sh versioned/releases.txt versioned
+
+      # The archives are compressed already.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: versioned-sources
+          path: versioned
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  mirror:
+    name: Mirror the versioned sources
+    needs: sources
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Creating the releases and uploading their archives and indexes need write access to the contents.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: versioned-sources
+          path: versioned
+
+      - name: Append what the releases lack
+        run: scripts/mirror-sources.sh --publish versioned/releases.txt versioned
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs:
+      - inputs
+      - sources
+      - mirror
+    # A build waits for its sources to be mirrored, and on a pull request for them to be checked.
+    if: >-
+      ${{ !cancelled() && needs.inputs.outputs.changed == 'true' && needs.sources.result == 'success'
+      && (needs.mirror.result == 'success' || github.event_name == 'pull_request') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     strategy:
@@ -169,7 +251,9 @@ jobs:
       - inputs
       - build
     # The platforms that built are published even when another one failed.
-    if: ${{ !cancelled() && needs.inputs.outputs.changed == 'true' && github.event_name != 'pull_request' }}
+    if: >-
+      ${{ !cancelled() && needs.inputs.outputs.changed == 'true' && needs.build.result != 'skipped'
+      && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

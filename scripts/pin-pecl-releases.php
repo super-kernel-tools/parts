@@ -10,19 +10,31 @@ declare(strict_types=1);
  * older release. The constraints are read as SKERNEL reads them: the root requirements, the development ones of a
  * development installation, and those of every installed package, less every conflict.
  *
- * Usage: php pin-pecl-releases.php <composer/semver autoloader> <releases> <project>
- * The releases are lines of an extension's name and a version, such as those of list-inputs.sh; others are ignored.
+ * With --all it prints instead every release in the list that the project accepts, as <name> <version>, newest first:
+ * of PHP those that the root requirement on php accepts, as SKERNEL resolves a project's PHP, and of each of these
+ * extensions every release that it would select. mirror-sources.sh keeps their sources.
+ *
+ * Usage: php pin-pecl-releases.php [--all] <composer/semver autoloader> <releases> <project>
+ * The releases are lines of a name, php or an extension's, and a version, such as those of list-inputs.sh; others are
+ * ignored.
  */
 
 use Composer\Semver\Semver;
 
-if (4 !== $argc) {
-    fwrite(STDERR, "Usage: php pin-pecl-releases.php <composer/semver autoloader> <releases> <project>\n");
+$arguments = array_slice($argv, 1);
+$all = '--all' === ($arguments[0] ?? null);
+
+if ($all) {
+    array_shift($arguments);
+}
+
+if (3 !== count($arguments)) {
+    fwrite(STDERR, "Usage: php pin-pecl-releases.php [--all] <composer/semver autoloader> <releases> <project>\n");
 
     exit(2);
 }
 
-[, $autoloader, $list, $project] = $argv;
+[$autoloader, $list, $project] = $arguments;
 
 require $autoloader;
 
@@ -60,6 +72,16 @@ foreach (file($list, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
     }
 }
 
+if ($all) {
+    $php = $manifest['require']['php'] ?? null;
+
+    foreach (Semver::rsort($releases['php'] ?? []) as $release) {
+        if (!is_string($php) || Semver::satisfies($release, $php)) {
+            echo 'php ', $release, "\n";
+        }
+    }
+}
+
 // The links of an extension, by the lowercase name that Composer compares.
 $links = static function (array $lists, string $link): array {
     $found = [];
@@ -93,13 +115,21 @@ foreach ([
         $constraints,
         static fn(string $constraint): bool => Semver::satisfies($release, $constraint),
     ) && !array_any($rejected, static fn(string $constraint): bool => Semver::satisfies($release, $constraint));
-    $accepted = array_find(Semver::rsort($releases[$name] ?? []), $accepts);
+    $accepted = array_values(array_filter(Semver::rsort($releases[$name] ?? []), $accepts));
 
-    if (null === $accepted) {
+    if ([] === $accepted) {
         fwrite(STDERR, sprintf("The list names no stable release of %s that %s accepts.\n", $name, $project));
 
         exit(1);
     }
 
-    echo 'ext-', $name, ':', $accepted, "\n";
+    if (!$all) {
+        echo 'ext-', $name, ':', $accepted[0], "\n";
+
+        continue;
+    }
+
+    foreach ($accepted as $release) {
+        echo $name, ' ', $release, "\n";
+    }
 }
