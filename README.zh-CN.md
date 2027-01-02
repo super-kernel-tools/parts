@@ -77,7 +77,7 @@ SKERNEL 用 static-php-cli 从 PHP、它的扩展以及它们用到的库的源�
 
 `Publish` 工作流在构建之前把一次构建可能取用的内容加入这两个发布：检查时找到的、SuperKernel 的 PHP 范围内的 PHP 发布，以及它所构建的项目接受的 PECL 上 `swoole` 和 `redis` 的每个稳定发布。它不带任何凭据下载每个压缩包。PHP 压缩包必须与 php.net 发布索引为该文件公布的 SHA-256 一致，否则运行失败。PECL 不公布摘要，所以 PECL 压缩包必须是只含 `package.xml` 和 `<extension>-<version>/` 的 gzip tar 包，`index.json` 记录的是它首次镜像时的 SHA-256。发布中已有的压缩包不会再次下载；之后某次下载与 `index.json` 记录的摘要不同时会报告出来，首次镜像的压缩包保持不变。压缩包永远不会被替换或删除；`index.json` 是唯一会被替换的资产，每次加入压缩包并上传完成后替换。某项核对失败，或者发布中某个压缩包的摘要与其 `index.json` 的记录不同时，运行会在上传任何东西之前失败。改动流程的拉取请求会下载并核对这些压缩包，但不发布任何东西。
 
-SKERNEL 1.0.0-rc.30 及更高版本从这些发布、或从 `SKERNEL_PARTS_STORE` 指定的镜像取得一次构建要解开的每个源码，设置了 `"prebuilt": false` 时也是如此，并且只下载 SKERNEL 主目录中还没有保存的源码：SKERNEL 所带清单中的源码连同 `pkg-config` 来自该清单的 `sources-<digest>`；PHP 的源码来自 `sources-php-src`，该发布中没有时来自 php.net；`swoole` 和 `redis` 来自 `sources-pecl`，取其中项目接受的最新版本。每个压缩包都按 [摘要](#摘要) 一节所述核对；本仓库或镜像给不出某个源码时，构建就停止，而不是从上游下载它。除了这些发布和 php.net，构建本仓库提供的扩展只读取 PECL 的发布列表，用来提示 `swoole` 或 `redis` 有更新的版本，既不需要 `curl` 和 `git`，也不需要 `api.github.com`。对于本仓库在该平台上不提供的扩展，例如 `snmp`，SKERNEL 会提示 static-php-cli 将下载清单没有固定的源码，static-php-cli 随后用 `curl` 从上游下载它们，需要克隆的源码则用 `git`，不做核对。SKERNEL 1.0.0-rc.29 及更早版本让 static-php-cli 从上游下载每个源码。
+SKERNEL 1.0.0-rc.30 及更高版本从这些发布、或从 `SKERNEL_PARTS_STORE` 指定的镜像取得一次构建要解开的每个源码，设置了 `"prebuilt": false` 时也是如此，并且只下载 SKERNEL 主目录中还没有保存的源码：SKERNEL 所带清单中的源码连同 `pkg-config` 来自该清单的 `sources-<digest>`；PHP 的源码来自 `sources-php-src`，该发布中没有时来自 php.net；`swoole` 和 `redis` 来自 `sources-pecl`，取其中项目接受的最新版本。每个压缩包都按 [摘要](#摘要) 一节所述核对；本仓库或镜像给不出某个源码时，构建就停止，而不是从上游下载它。除了这些发布和 php.net，构建本仓库提供的扩展只读取以下内容：PECL 的发布列表，用来提示 `swoole` 或 `redis` 有更新的版本；在用 Zig 编译的 Linux 上，SKERNEL 主目录中还没有该 Zig 时，从本仓库或镜像取得 [Zig](#zig) 一节所述的 `zig-<version>` 发布；以及 SKERNEL 主目录第一次用 SKERNEL 固定的 static-php-cli 版本构建时，从 `github.com` 上 static-php-cli 的发布下载的该版本二进制文件，它从不经由镜像，并按 SKERNEL 固定的 SHA-256 核对。构建既不需要 `curl` 和 `git`，也不需要 `api.github.com`。对于本仓库在该平台上不提供的扩展，例如 `snmp`，SKERNEL 会提示 static-php-cli 将下载清单没有固定的源码，static-php-cli 随后用 `curl` 从上游下载它们，需要克隆的源码则用 `git`，不做核对。SKERNEL 1.0.0-rc.29 及更早版本让 static-php-cli 从上游下载每个源码。
 
 ## 摘要
 
@@ -91,7 +91,7 @@ Zig 则按它的官方发布核对：从这里下载 Zig 的 SKERNEL 固定了�
 
 ## 镜像
 
-公司或某个地区可以为本仓库建立镜像；官方不提供镜像。SKERNEL 1.0.0-rc.23 及更高版本会从环境变量 `SKERNEL_PARTS_STORE` 指定的镜像读取索引、下载零件，它们从本仓库取得的其他内容也同样取自镜像，例如 Zig，以及从 1.0.0-rc.30 起构建所需的源码，详见 [SKERNEL 的 README](https://github.com/super-kernel-tools/skernel/blob/main/README.zh-CN.md#受管-php)。只接受 `https://` 地址。
+公司或某个地区可以为本仓库建立镜像；官方不提供镜像。SKERNEL 1.0.0-rc.23 及更高版本会从环境变量 `SKERNEL_PARTS_STORE` 指定的镜像读取索引、下载零件，它们从本仓库取得的其他内容也同样取自镜像，例如 Zig，以及从 1.0.0-rc.30 起构建所需的源码，详见 [SKERNEL 的 README](https://github.com/super-kernel-tools/skernel/blob/main/README.zh-CN.md#受管-php)。构建所运行的 static-php-cli 二进制文件不来自本仓库：无论该变量指定什么，SKERNEL 都从 `github.com` 上 static-php-cli 的发布下载它，详见 [源码](#源码) 一节，所以从源码构建的用户在每个 SKERNEL 主目录、每个 static-php-cli 版本上仍要访问一次 `github.com`。只接受 `https://` 地址。
 
 镜像中每个发布标签对应一个目录，里面是该发布的全部文件，例如 `<address>/php-8.4.29-bcc2e7643de92f12/linux-x86_64.json` 和 `<address>/zig-0.17.1/`。在镜像的根目录中填入其用户的 SKERNEL 版本所需的每个发布：对应其 PHP 版本和配方的 `php-<version>-<recipe>` 发布，以及 SKERNEL 固定的 Zig 版本的 `zig-<version>` 发布，SKERNEL 1.0.0-rc.28 及更高版本在每个平台上都从它下载 Zig，以及下文所述的源码发布。不需要 `inputs` 这个发布：
 
